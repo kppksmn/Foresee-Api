@@ -30,13 +30,13 @@ public class AuthService
         var user = await _userRepo.GetByUsernameAsync(cleanUsername, ct);
         if (user == null || !user.IsActive)
         {
-            return (null, "INVALID_CREDENTIALS", "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+            return (null, "INVALID_CREDENTIALS", "รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง");
         }
 
         var isPassValid = PasswordHasher.VerifyPassword(password, user.PasswordHash);
         if (!isPassValid)
         {
-            return (null, "INVALID_CREDENTIALS", "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+            return (null, "INVALID_CREDENTIALS", "รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง");
         }
 
         // Channel 1: Admin Dashboard (Web) -> Allow all active users
@@ -104,13 +104,36 @@ public class AuthService
                 new { UserId = user.Id, TokenHash = tokenHash, Channel = channel, ExpiresAt = DateTime.UtcNow.AddDays(refreshExpDays) });
         }
 
+        var profile = await _profileRepo.GetByUserIdAsync(user.Id, ct);
+        var empCode = profile?.EmployeeCode ?? user.Username;
+        string? displayName = null;
+        if (profile != null)
+        {
+            if (!string.IsNullOrWhiteSpace(profile.CompanyName))
+            {
+                displayName = !string.IsNullOrWhiteSpace(profile.FirstName)
+                    ? $"{profile.CompanyName} ({profile.FirstName})"
+                    : profile.CompanyName;
+            }
+            else if (!string.IsNullOrWhiteSpace(profile.FirstName))
+            {
+                displayName = $"{profile.FirstName} {profile.LastName ?? ""}".Trim();
+            }
+        }
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            displayName = empCode;
+        }
+
         var dto = new AuthResponseDto(
             AccessToken: token,
             RefreshToken: refreshToken,
             ExpiresIn: int.Parse(_config["Jwt:AccessTokenExpirationMinutes"] ?? "30") * 60,
             UserId: user.Id,
-            Username: user.Username,
-            Role: user.Role
+            Username: empCode,
+            Role: user.Role,
+            EmployeeCode: empCode,
+            DisplayName: displayName
         );
 
         return (dto, null, "เข้าสู่ระบบสำเร็จ");
@@ -187,13 +210,36 @@ public class AuthService
             WHERE id = @OldId;",
             new { newRecordId, OldId = (long)record.id });
 
+        var profile = await _profileRepo.GetByUserIdAsync(user.Id, ct);
+        var empCode = profile?.EmployeeCode ?? user.Username;
+        string? displayName = null;
+        if (profile != null)
+        {
+            if (!string.IsNullOrWhiteSpace(profile.CompanyName))
+            {
+                displayName = !string.IsNullOrWhiteSpace(profile.FirstName)
+                    ? $"{profile.CompanyName} ({profile.FirstName})"
+                    : profile.CompanyName;
+            }
+            else if (!string.IsNullOrWhiteSpace(profile.FirstName))
+            {
+                displayName = $"{profile.FirstName} {profile.LastName ?? ""}".Trim();
+            }
+        }
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            displayName = empCode;
+        }
+
         var dto = new AuthResponseDto(
             AccessToken: newJwt,
             RefreshToken: newRefreshToken,
             ExpiresIn: int.Parse(_config["Jwt:AccessTokenExpirationMinutes"] ?? "30") * 60,
             UserId: user.Id,
-            Username: user.Username,
-            Role: user.Role
+            Username: empCode,
+            Role: user.Role,
+            EmployeeCode: empCode,
+            DisplayName: displayName
         );
 
         return (dto, null, "Refresh token สำเร็จ");
@@ -207,7 +253,7 @@ public class AuthService
                    p.id AS ProfileId, p.employee_code AS EmployeeCode, p.first_name AS FirstName, p.last_name AS LastName,
                    p.phone AS Phone, p.email AS Email, p.id_card_no AS IdCardNo, p.birth_date AS BirthDate,
                    p.license_no AS LicenseNo, p.license_issue_date AS LicenseIssueDate, p.license_expiration_date AS LicenseExpirationDate,
-                   v.id AS VehicleId, v.plate_number AS PlateNumber, v.model AS VehicleModel, vt.name AS VehicleType, v.capacity AS VehicleCapacity
+                   v.id AS VehicleId, v.plate_number AS PlateNumber, '' AS VehicleModel, vt.name AS VehicleType, 0.0 AS VehicleCapacity
             FROM users u
             LEFT JOIN user_profiles p ON p.user_id = u.id AND p.deleted_at IS NULL
             LEFT JOIN vehicles v ON v.id = p.vehicle_id AND v.deleted_at IS NULL
@@ -316,7 +362,7 @@ public class AuthService
     {
         if (string.IsNullOrWhiteSpace(username))
         {
-            return (null, "USERNAME_REQUIRED", "กรุณาระบุชื่อผู้ใช้ (Username)");
+            return (null, "EMPLOYEE_CODE_REQUIRED", "กรุณาระบุรหัสพนักงาน");
         }
 
         if (string.IsNullOrWhiteSpace(idCardNo))
@@ -325,21 +371,22 @@ public class AuthService
         }
 
         var cleanIdCard = idCardNo.Replace("-", "").Trim();
+        var clean = username.Trim();
 
         using var conn = _db.CreateConnection();
         var sql = @"
             SELECT u.id, u.username, u.password_hash AS PasswordHash, u.role, u.is_active AS IsActive
             FROM users u
             JOIN user_profiles p ON p.user_id = u.id AND p.deleted_at IS NULL
-            WHERE LOWER(u.username) = LOWER(@username) 
+            WHERE (LOWER(u.username) = LOWER(@clean) OR (p.employee_code IS NOT NULL AND LOWER(p.employee_code) = LOWER(@clean))) 
               AND (p.id_card_no = @idCardNo OR REPLACE(COALESCE(p.id_card_no, ''), '-', '') = @cleanIdCard)
               AND u.deleted_at IS NULL;";
 
-        var user = await Dapper.SqlMapper.QueryFirstOrDefaultAsync<User>(conn, new Dapper.CommandDefinition(sql, new { username = username.Trim(), idCardNo = idCardNo.Trim(), cleanIdCard }, cancellationToken: ct));
+        var user = await Dapper.SqlMapper.QueryFirstOrDefaultAsync<User>(conn, new Dapper.CommandDefinition(sql, new { clean, idCardNo = idCardNo.Trim(), cleanIdCard }, cancellationToken: ct));
 
         if (user == null || !user.IsActive)
         {
-            return (null, "INVALID_CREDENTIALS", "ชื่อผู้ใช้หรือเลขบัตรประจำตัวประชาชนไม่ถูกต้อง");
+            return (null, "INVALID_CREDENTIALS", "รหัสพนักงานหรือเลขบัตรประจำตัวประชาชนไม่ถูกต้อง");
         }
 
         var token = GeneratePasswordChangeToken(user, "password_reset");

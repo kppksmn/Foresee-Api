@@ -22,6 +22,8 @@ public record AuthResponseDto(
     long UserId,
     string Username,
     string? Role = null,
+    string? EmployeeCode = null,
+    string? DisplayName = null,
     string TokenType = "Bearer"
 );
 
@@ -83,6 +85,12 @@ public class JobDto
     public long? VehicleId { get; set; }
     public string? VehiclePlate { get; set; }
     public string? VehicleType { get; set; }
+    public long? TailVehicleId { get; set; }
+    public string? TailVehiclePlate { get; set; }
+    public string? TailVehicleType { get; set; }
+    public long? SupplierId { get; set; }
+    public string? CompanyName { get; set; }
+    public string? SupplierName { get; set; }
     public string Status { get; set; } = string.Empty;
     public string PickupLocation { get; set; } = string.Empty;
     public double? PickupLat { get; set; }
@@ -114,7 +122,10 @@ public record CreateJobDto(
     string? ContactPhone,
     string? Companions,
     DateTime? ScheduledStartAt,
-    long? CompanionId = null
+    long? CompanionId = null,
+    long? SupplierId = null,
+    string? CompanyName = null,
+    long? TailVehicleId = null
 );
 
 public record UpdateJobDto(
@@ -131,11 +142,15 @@ public record UpdateJobDto(
     string? ContactPhone,
     string? Companions,
     DateTime? ScheduledStartAt,
-    long? CompanionId = null
+    long? CompanionId = null,
+    long? SupplierId = null,
+    string? CompanyName = null,
+    long? TailVehicleId = null
 );
 
-public record AssignJobDto(long DriverId, long? VehicleId, long? CompanionId = null);
+public record AssignJobDto(long DriverId, long? VehicleId, long? CompanionId = null, long? TailVehicleId = null);
 public record CancelJobDto(string Reason);
+public record UpdateJobStatusDto(string Status, string? CancellationReason = null);
 
 public record UserDto(
     long Id,
@@ -160,22 +175,47 @@ public record UpdateUserDto(
     DriverDetailDto? DriverDetail
 );
 
+public record WorkplaceDto(
+    long? Id,
+    string LocationName,
+    string? ContactName,
+    string? ContactPhone,
+    string? WorkplaceAddress,
+    string? MapLocationName,
+    double? WorkplaceLat,
+    double? WorkplaceLng,
+    bool IsPrimary = false
+);
+
 public record DriverDetailDto(
     string EmployeeCode,
     string FirstName,
     string LastName,
     string Phone,
-    string? Email,
-    string? IdCardNo,
-    DateTime? BirthDate,
-    string? LicenseNo,
-    DateTime? LicenseIssueDate,
-    DateTime? LicenseExpirationDate,
-    long? VehicleId
+    string? Email = null,
+    string? IdCardNo = null,
+    DateTime? BirthDate = null,
+    string? LicenseNo = null,
+    DateTime? LicenseIssueDate = null,
+    DateTime? LicenseExpirationDate = null,
+    DateTime? AdrExpirationDate = null,
+    long? VehicleId = null,
+    string? CompanyName = null,
+    string? WorkplaceAddress = null,
+    string? MapLocationName = null,
+    double? WorkplaceLat = null,
+    double? WorkplaceLng = null,
+    List<WorkplaceDto>? Workplaces = null,
+    string? TitlePrefix = null
 );
 public record VehicleDto(
     long Id,
+    string? VehicleNumber,
     string PlateNumber,
+    string? HeadPlateNumber,
+    string? TailPlateNumber,
+    string? Province,
+    DateTime? Wor8ExpirationDate,
     string Model,
     string? VehicleType,
     double Capacity,
@@ -184,28 +224,38 @@ public record VehicleDto(
 );
 
 public record CreateVehicleDto(
-    string PlateNumber,
-    string Model,
+    string? VehicleNumber,
+    string? HeadPlateNumber,
+    string? TailPlateNumber,
+    string? Province,
+    DateTime? Wor8ExpirationDate,
+    string? PlateNumber,
+    string? Model,
     string? VehicleType,
-    double Capacity
+    double Capacity,
+    long? RefVehicleId = null
 );
 
 public record UpdateVehicleDto(
-    string PlateNumber,
-    string Model,
+    string? VehicleNumber,
+    string? HeadPlateNumber,
+    string? TailPlateNumber,
+    string? Province,
+    DateTime? Wor8ExpirationDate,
+    string? PlateNumber,
+    string? Model,
     string? VehicleType,
     double Capacity,
-    bool IsActive
+    bool IsActive,
+    long? RefVehicleId = null
 );
 
 public record CreateVehicleTypeDto(
-    string Name,
-    string? Description
+    string Name
 );
 
 public record UpdateVehicleTypeDto(
-    string Name,
-    string? Description
+    string Name
 );
 
 public record CreatedJobResponseDto(
@@ -236,6 +286,12 @@ public class AdminJobListItemDto
     public long? VehicleId { get; set; }
     public string? VehiclePlate { get; set; }
     public string? VehicleType { get; set; }
+    public long? TailVehicleId { get; set; }
+    public string? TailVehiclePlate { get; set; }
+    public string? TailVehicleType { get; set; }
+    public long? SupplierId { get; set; }
+    public string? CompanyName { get; set; }
+    public string? SupplierName { get; set; }
     public string Status { get; set; } = string.Empty;
     public string PickupLocation { get; set; } = string.Empty;
     public double? PickupLat { get; set; }
@@ -252,6 +308,10 @@ public class AdminJobListItemDto
     public string? CancellationReason { get; set; }
     public long? CancelledBy { get; set; }
     public string? CancelledByName { get; set; }
+    public string? DriverPhone { get; set; }
+    public string? DriverEmployeeCode { get; set; }
+    public string? CompanionPhone { get; set; }
+    public string? CompanionEmployeeCode { get; set; }
 }
 
 public class AdminUserListItemDto
@@ -261,6 +321,10 @@ public class AdminUserListItemDto
     public string Role { get; set; } = string.Empty;
     public bool IsActive { get; set; }
     public string Name { get; set; } = string.Empty;
+    public string? TitlePrefix { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? CompanyName { get; set; }
     public string? EmployeeId { get; set; }
     public string? Phone { get; set; }
     public string? Email { get; set; }
@@ -269,21 +333,37 @@ public class AdminUserListItemDto
     public string? LicenseNo { get; set; }
     public string? LicenseExpiration { get; set; }
     public string? LicenseStatus { get; set; }
+    public string? AdrExpirationDate { get; set; }
+    public string? AdrStatus { get; set; }
+    public string? WorkplaceAddress { get; set; }
+    public string? MapLocationName { get; set; }
+    public double? WorkplaceLat { get; set; }
+    public double? WorkplaceLng { get; set; }
     public long? VehicleId { get; set; }
     public string? VehiclePlate { get; set; }
     public string? VehicleType { get; set; }
     public int ActiveJobsCount { get; set; }
+    public List<WorkplaceDto> Workplaces { get; set; } = new();
 }
 
 public class AdminVehicleListItemDto
 {
     public long Id { get; set; }
+    public string? VehicleNumber { get; set; }
     public string PlateNumber { get; set; } = string.Empty;
+    public string? HeadPlateNumber { get; set; }
+    public string? TailPlateNumber { get; set; }
+    public string? Province { get; set; }
+    public DateTime? Wor8ExpirationDate { get; set; }
     public string Model { get; set; } = string.Empty;
     public double Capacity { get; set; }
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? VehicleType { get; set; }
+    public long? RefVehicleId { get; set; }
+    public string? RefPlateNumber { get; set; }
+    public string? RefVehicleType { get; set; }
+    public DateTime? RefWor8ExpirationDate { get; set; }
     public long? AssignedDriverId { get; set; }
     public string? AssignedDriverName { get; set; }
     public int ActiveJobsCount { get; set; }
@@ -293,7 +373,6 @@ public class VehicleTypeItemDto
 {
     public long Id { get; set; }
     public string Name { get; set; } = string.Empty;
-    public string? Description { get; set; }
     public int VehicleCount { get; set; }
     public DateTime CreatedAt { get; set; }
 }
@@ -304,6 +383,26 @@ public class ChartStatItemDto
     public int Completed { get; set; }
     public int Inprogress { get; set; }
     public int Cancelled { get; set; }
+}
+
+public class ExpiringWor8ItemDto
+{
+    public long Id { get; set; }
+    public string? VehicleNumber { get; set; }
+    public string PlateNumber { get; set; } = string.Empty;
+    public string? VehicleType { get; set; }
+    public string ExpirationDate { get; set; } = string.Empty;
+    public int DaysLeft { get; set; }
+}
+
+public class ExpiringDriverDocItemDto
+{
+    public long UserId { get; set; }
+    public string EmployeeCode { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public string ExpirationDate { get; set; } = string.Empty;
+    public int DaysLeft { get; set; }
 }
 
 public record DashboardSummaryResponseDto(
@@ -317,7 +416,10 @@ public record DashboardSummaryResponseDto(
     int AvailableDrivers,
     IEnumerable<ChartStatItemDto> HourlyStats,
     IEnumerable<ChartStatItemDto> MonthlyStats,
-    IEnumerable<ChartStatItemDto> YearlyStats
+    IEnumerable<ChartStatItemDto> YearlyStats,
+    IEnumerable<ExpiringWor8ItemDto>? ExpiringWor8Vehicles = null,
+    IEnumerable<ExpiringDriverDocItemDto>? ExpiringTor4Drivers = null,
+    IEnumerable<ExpiringDriverDocItemDto>? ExpiringAdrDrivers = null
 );
 
 public class AuditLogListItemDto
@@ -377,6 +479,8 @@ public class AdminJobListRequestDto
     public string? Search { get; set; }
     public string? Status { get; set; }
     public string? Mode { get; set; }
+    public int? Year { get; set; }
+    public int? Month { get; set; }
 }
 
 public class AdminJobListResponseDto
@@ -424,6 +528,8 @@ public class MenuManagementUpsertMenuRequest
     public int? ParentId { get; set; }
     public int Seq { get; set; }
     public bool IsPublic { get; set; }
+    public bool IsDriver { get; set; }
+    public bool IsSupplier { get; set; }
     public bool IsMarketing { get; set; }
     public bool IsRead { get; set; }
     public bool IsCreate { get; set; }
@@ -447,6 +553,8 @@ public class MenuManagementMenuResponse
     public int? ParentId { get; set; }
     public int Seq { get; set; }
     public bool IsPublic { get; set; }
+    public bool IsDriver { get; set; }
+    public bool IsSupplier { get; set; }
     public bool IsMarketing { get; set; }
     public bool IsRead { get; set; }
     public bool IsCreate { get; set; }
@@ -469,6 +577,8 @@ public class MenuManagementMenuResponse
         ParentId = menu.ParentId,
         Seq = menu.Seq,
         IsPublic = menu.IsPublic,
+        IsDriver = menu.IsDriver,
+        IsSupplier = menu.IsSupplier,
         IsMarketing = menu.IsMarketing,
         IsRead = menu.IsRead,
         IsCreate = menu.IsCreate,
@@ -493,6 +603,8 @@ public class MenuManagementMenuTreeResponse
     public int? ParentId { get; set; }
     public int Seq { get; set; }
     public bool IsPublic { get; set; }
+    public bool IsDriver { get; set; }
+    public bool IsSupplier { get; set; }
     public bool IsMarketing { get; set; }
     public bool IsRead { get; set; }
     public bool IsCreate { get; set; }
@@ -516,6 +628,8 @@ public class MenuManagementMenuTreeResponse
         ParentId = menu.ParentId,
         Seq = menu.Seq,
         IsPublic = menu.IsPublic,
+        IsDriver = menu.IsDriver,
+        IsSupplier = menu.IsSupplier,
         IsMarketing = menu.IsMarketing,
         IsRead = menu.IsRead,
         IsCreate = menu.IsCreate,
@@ -536,6 +650,8 @@ public class UserMenuPermissionNodeDto
     public string? Endpoint { get; set; }
     public int Seq { get; set; }
     public bool IsPublic { get; set; }
+    public bool IsDriver { get; set; }
+    public bool IsSupplier { get; set; }
     public bool IsMarketing { get; set; }
 
     // Menu capabilities (whether the feature exists for this menu)

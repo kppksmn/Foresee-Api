@@ -44,8 +44,14 @@ public class UserRepository
     public async Task<User?> GetByUsernameAsync(string username, CancellationToken ct = default)
     {
         using var conn = _db.CreateConnection();
-        const string sql = "SELECT id, username, password_hash AS PasswordHash, role, is_active AS IsActive, last_login_at AS LastLoginAt FROM users WHERE LOWER(username) = LOWER(@username) AND deleted_at IS NULL;";
-        return await conn.QueryFirstOrDefaultAsync<User>(new CommandDefinition(sql, new { username = (username ?? "").Trim() }, cancellationToken: ct));
+        const string sql = @"
+            SELECT u.id, u.username, u.password_hash AS PasswordHash, u.role, u.is_active AS IsActive, u.last_login_at AS LastLoginAt 
+            FROM users u
+            LEFT JOIN user_profiles p ON p.user_id = u.id AND p.deleted_at IS NULL
+            WHERE (LOWER(u.username) = LOWER(@clean) OR (p.employee_code IS NOT NULL AND LOWER(p.employee_code) = LOWER(@clean)))
+              AND u.deleted_at IS NULL
+            LIMIT 1;";
+        return await conn.QueryFirstOrDefaultAsync<User>(new CommandDefinition(sql, new { clean = (username ?? "").Trim() }, cancellationToken: ct));
     }
 
     public async Task<User?> GetByIdAsync(long id, CancellationToken ct = default)
@@ -75,14 +81,42 @@ public class UserProfileRepository
     public async Task<UserProfile?> GetByUserIdAsync(long userId, CancellationToken ct = default)
     {
         using var conn = _db.CreateConnection();
-        const string sql = "SELECT * FROM user_profiles WHERE user_id = @userId AND is_active = TRUE AND deleted_at IS NULL;";
+        const string sql = @"
+            SELECT id, user_id AS UserId, employee_code AS EmployeeCode, 
+                   title_prefix AS TitlePrefix, first_name AS FirstName, last_name AS LastName, company_name AS CompanyName,
+                   phone AS Phone, email AS Email, id_card_no AS IdCardNo, 
+                   birth_date::timestamp AS BirthDate,
+                   license_no AS LicenseNo, 
+                   license_issue_date::timestamp AS LicenseIssueDate, 
+                   license_expiration_date::timestamp AS LicenseExpirationDate, 
+                   adr_expiration_date::timestamp AS AdrExpirationDate,
+                   workplace_address AS WorkplaceAddress,
+                   map_location_name AS MapLocationName,
+                   workplace_lat AS WorkplaceLat, workplace_lng AS WorkplaceLng,
+                   vehicle_id AS VehicleId, is_active AS IsActive, created_by AS CreatedBy, created_at AS CreatedAt
+            FROM user_profiles 
+            WHERE user_id = @userId AND is_active = TRUE AND deleted_at IS NULL;";
         return await conn.QueryFirstOrDefaultAsync<UserProfile>(new CommandDefinition(sql, new { userId }, cancellationToken: ct));
     }
 
     public async Task<UserProfile?> GetByIdAsync(long id, CancellationToken ct = default)
     {
         using var conn = _db.CreateConnection();
-        const string sql = "SELECT * FROM user_profiles WHERE id = @id AND is_active = TRUE AND deleted_at IS NULL;";
+        const string sql = @"
+            SELECT id, user_id AS UserId, employee_code AS EmployeeCode, 
+                   title_prefix AS TitlePrefix, first_name AS FirstName, last_name AS LastName, company_name AS CompanyName,
+                   phone AS Phone, email AS Email, id_card_no AS IdCardNo, 
+                   birth_date::timestamp AS BirthDate,
+                   license_no AS LicenseNo, 
+                   license_issue_date::timestamp AS LicenseIssueDate, 
+                   license_expiration_date::timestamp AS LicenseExpirationDate, 
+                   adr_expiration_date::timestamp AS AdrExpirationDate,
+                   workplace_address AS WorkplaceAddress,
+                   map_location_name AS MapLocationName,
+                   workplace_lat AS WorkplaceLat, workplace_lng AS WorkplaceLng,
+                   vehicle_id AS VehicleId, is_active AS IsActive, created_by AS CreatedBy, created_at AS CreatedAt
+            FROM user_profiles 
+            WHERE id = @id AND is_active = TRUE AND deleted_at IS NULL;";
         return await conn.QueryFirstOrDefaultAsync<UserProfile>(new CommandDefinition(sql, new { id }, cancellationToken: ct));
     }
 
@@ -90,8 +124,8 @@ public class UserProfileRepository
     {
         using var conn = _db.CreateConnection();
         const string sql = @"
-            INSERT INTO user_profiles (user_id, employee_code, first_name, last_name, phone, email, id_card_no, birth_date, license_no, license_issue_date, license_expiration_date, vehicle_id, is_active, created_by, created_at)
-            VALUES (@UserId, @EmployeeCode, @FirstName, @LastName, @Phone, @Email, @IdCardNo, @BirthDate, @LicenseNo, @LicenseIssueDate, @LicenseExpirationDate, @VehicleId, @IsActive, @CreatedBy, @CreatedAt)
+            INSERT INTO user_profiles (user_id, employee_code, title_prefix, first_name, last_name, company_name, phone, email, id_card_no, birth_date, license_no, license_issue_date, license_expiration_date, adr_expiration_date, workplace_address, map_location_name, workplace_lat, workplace_lng, vehicle_id, is_active, created_by, created_at)
+            VALUES (@UserId, @EmployeeCode, @TitlePrefix, @FirstName, @LastName, @CompanyName, @Phone, @Email, @IdCardNo, @BirthDate, @LicenseNo, @LicenseIssueDate, @LicenseExpirationDate, @AdrExpirationDate, @WorkplaceAddress, @MapLocationName, @WorkplaceLat, @WorkplaceLng, @VehicleId, @IsActive, @CreatedBy, @CreatedAt)
             RETURNING id;";
         return await conn.ExecuteScalarAsync<long>(new CommandDefinition(sql, profile, cancellationToken: ct));
     }
@@ -129,6 +163,9 @@ public class JobRepository
                    j.vehicle_id as VehicleId,
                    v.plate_number as VehiclePlate,
                    vt.name as VehicleType,
+                   j.tail_vehicle_id as TailVehicleId,
+                   tv.plate_number as TailVehiclePlate,
+                   tvt.name as TailVehicleType,
                    j.status, j.pickup_location as PickupLocation,
                    j.pickup_lat as PickupLat, j.pickup_lng as PickupLng,
                    j.contact_name as ContactName, j.contact_phone as ContactPhone,
@@ -166,6 +203,8 @@ public class JobRepository
             LEFT JOIN users cp_u ON cp_u.id = j.companion_id AND cp_u.deleted_at IS NULL
             LEFT JOIN vehicles v ON j.vehicle_id = v.id
             LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
+            LEFT JOIN vehicles tv ON j.tail_vehicle_id = tv.id
+            LEFT JOIN vehicle_types tvt ON tv.vehicle_type_id = tvt.id
             LEFT JOIN users cb_u ON cb_u.id = j.cancelled_by AND cb_u.deleted_at IS NULL
             LEFT JOIN user_profiles cb_p ON cb_p.user_id = cb_u.id AND cb_p.deleted_at IS NULL
             WHERE j.id = @jobId 
@@ -184,6 +223,9 @@ public class JobRepository
                    j.vehicle_id as VehicleId,
                    v.plate_number as VehiclePlate,
                    vt.name as VehicleType,
+                   j.tail_vehicle_id as TailVehicleId,
+                   tv.plate_number as TailVehiclePlate,
+                   tvt.name as TailVehicleType,
                    j.status, j.pickup_location as PickupLocation,
                    j.pickup_lat as PickupLat, j.pickup_lng as PickupLng,
                    j.contact_name as ContactName, j.contact_phone as ContactPhone,
@@ -207,6 +249,8 @@ public class JobRepository
             LEFT JOIN users cp_u ON cp_u.id = j.companion_id AND cp_u.deleted_at IS NULL
             LEFT JOIN vehicles v ON j.vehicle_id = v.id
             LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
+            LEFT JOIN vehicles tv ON j.tail_vehicle_id = tv.id
+            LEFT JOIN vehicle_types tvt ON tv.vehicle_type_id = tvt.id
             WHERE (@isAdmin = TRUE OR j.driver_id = @userId OR j.companion_id = @userId)
               AND j.status NOT IN ('Completed', 'Cancelled')
               AND j.deleted_at IS NULL
@@ -250,6 +294,9 @@ public class JobRepository
                    j.vehicle_id as VehicleId,
                    v.plate_number as VehiclePlate,
                    vt.name as VehicleType,
+                   j.tail_vehicle_id as TailVehicleId,
+                   tv.plate_number as TailVehiclePlate,
+                   tvt.name as TailVehicleType,
                    j.status, j.pickup_location as PickupLocation,
                    j.pickup_lat as PickupLat, j.pickup_lng as PickupLng,
                    j.contact_name as ContactName, j.contact_phone as ContactPhone,
@@ -273,6 +320,8 @@ public class JobRepository
             LEFT JOIN users cp_u ON cp_u.id = j.companion_id AND cp_u.deleted_at IS NULL
             LEFT JOIN vehicles v ON j.vehicle_id = v.id
             LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
+            LEFT JOIN vehicles tv ON j.tail_vehicle_id = tv.id
+            LEFT JOIN vehicle_types tvt ON tv.vehicle_type_id = tvt.id
             WHERE (@isAdmin = TRUE OR j.driver_id = @userId OR j.companion_id = @userId)
               AND j.status NOT IN ('Completed', 'Cancelled')
               AND j.deleted_at IS NULL
@@ -320,6 +369,9 @@ public class JobRepository
                    j.vehicle_id as VehicleId,
                    v.plate_number as VehiclePlate,
                    vt.name as VehicleType,
+                   j.tail_vehicle_id as TailVehicleId,
+                   tv.plate_number as TailVehiclePlate,
+                   tvt.name as TailVehicleType,
                    j.status, j.pickup_location as PickupLocation,
                    j.pickup_lat as PickupLat, j.pickup_lng as PickupLng,
                    j.contact_name as ContactName, j.contact_phone as ContactPhone,
@@ -357,6 +409,8 @@ public class JobRepository
             LEFT JOIN users cp_u ON cp_u.id = j.companion_id AND cp_u.deleted_at IS NULL
             LEFT JOIN vehicles v ON j.vehicle_id = v.id
             LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
+            LEFT JOIN vehicles tv ON j.tail_vehicle_id = tv.id
+            LEFT JOIN vehicle_types tvt ON tv.vehicle_type_id = tvt.id
             LEFT JOIN users cb_u ON cb_u.id = j.cancelled_by AND cb_u.deleted_at IS NULL
             LEFT JOIN user_profiles cb_p ON cb_p.user_id = cb_u.id AND cb_p.deleted_at IS NULL
             WHERE (@isAdmin = TRUE OR j.driver_id = @userId OR j.companion_id = @userId)
@@ -382,7 +436,12 @@ public class JobRepository
             SELECT j.id, j.job_number as JobNumber, j.title, j.description, j.driver_id as DriverId,
                    COALESCE(NULLIF(TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')), ''), u.username, 'พนักงาน #' || CAST(j.driver_id AS TEXT)) as DriverName,
                    j.vehicle_id as VehicleId,
-                   v.plate_number as VehiclePlate, j.status, j.pickup_location as PickupLocation,
+                   v.plate_number as VehiclePlate,
+                   vt.name as VehicleType,
+                   j.tail_vehicle_id as TailVehicleId,
+                   tv.plate_number as TailVehiclePlate,
+                   tvt.name as TailVehicleType,
+                   j.status, j.pickup_location as PickupLocation,
                    j.pickup_lat as PickupLat, j.pickup_lng as PickupLng,
                    j.contact_name as ContactName, j.contact_phone as ContactPhone,
                    j.companions as Companions,
@@ -404,6 +463,9 @@ public class JobRepository
             LEFT JOIN user_profiles cp_p ON cp_p.user_id = j.companion_id AND cp_p.deleted_at IS NULL
             LEFT JOIN users cp_u ON cp_u.id = j.companion_id AND cp_u.deleted_at IS NULL
             LEFT JOIN vehicles v ON j.vehicle_id = v.id
+            LEFT JOIN vehicle_types vt ON v.vehicle_type_id = vt.id
+            LEFT JOIN vehicles tv ON j.tail_vehicle_id = tv.id
+            LEFT JOIN vehicle_types tvt ON tv.vehicle_type_id = tvt.id
             WHERE (j.driver_id = @driverId OR j.companion_id = @driverId) AND j.deleted_at IS NULL";
 
         if (!string.IsNullOrEmpty(status))
@@ -504,7 +566,7 @@ public class MenuManagementRepository
             SELECT id, name_th AS NameTh, name_en AS NameEn, endpoint, menu_type AS MenuType, 
                    external_url AS ExternalUrl, target_path AS TargetPath, open_mode AS OpenMode, 
                    authentication_mode AS AuthenticationMode, parent_id AS ParentId, seq, 
-                   is_public AS IsPublic, is_marketing AS IsMarketing, is_read AS IsRead, 
+                   is_public AS IsPublic, is_driver AS IsDriver, is_supplier AS IsSupplier, is_marketing AS IsMarketing, is_read AS IsRead, 
                    is_create AS IsCreate, is_update AS IsUpdate, is_delete AS IsDelete, 
                    is_import AS IsImport, is_export AS IsExport, created_by AS CreatedBy, 
                    created_at AS CreatedAt, updated_by AS UpdatedBy, updated_at AS UpdatedAt
@@ -522,7 +584,7 @@ public class MenuManagementRepository
             SELECT id, name_th AS NameTh, name_en AS NameEn, endpoint, menu_type AS MenuType, 
                    external_url AS ExternalUrl, target_path AS TargetPath, open_mode AS OpenMode, 
                    authentication_mode AS AuthenticationMode, parent_id AS ParentId, seq, 
-                   is_public AS IsPublic, is_marketing AS IsMarketing, is_read AS IsRead, 
+                   is_public AS IsPublic, is_driver AS IsDriver, is_supplier AS IsSupplier, is_marketing AS IsMarketing, is_read AS IsRead, 
                    is_create AS IsCreate, is_update AS IsUpdate, is_delete AS IsDelete, 
                    is_import AS IsImport, is_export AS IsExport, created_by AS CreatedBy, 
                    created_at AS CreatedAt, updated_by AS UpdatedBy, updated_at AS UpdatedAt
@@ -549,14 +611,14 @@ public class MenuManagementRepository
             INSERT INTO public.menus
             (
                 name_th, name_en, endpoint, menu_type, external_url, target_path,
-                open_mode, authentication_mode, parent_id, seq, is_public, is_marketing,
+                open_mode, authentication_mode, parent_id, seq, is_public, is_driver, is_supplier, is_marketing,
                 is_read, is_create, is_update, is_delete, is_import, is_export,
                 created_by, created_at, updated_by, updated_at
             )
             VALUES
             (
                 @NameTh, @NameEn, @Endpoint, @MenuType, @ExternalUrl, @TargetPath,
-                @OpenMode, @AuthenticationMode, @ParentId, @Seq, @IsPublic, @IsMarketing,
+                @OpenMode, @AuthenticationMode, @ParentId, @Seq, @IsPublic, @IsDriver, @IsSupplier, @IsMarketing,
                 @IsRead, @IsCreate, @IsUpdate, @IsDelete, @IsImport, @IsExport,
                 @createdBy, CURRENT_TIMESTAMP, @createdBy, CURRENT_TIMESTAMP
             )
@@ -574,6 +636,8 @@ public class MenuManagementRepository
             req.ParentId,
             req.Seq,
             req.IsPublic,
+            req.IsDriver,
+            req.IsSupplier,
             req.IsMarketing,
             req.IsRead,
             req.IsCreate,
@@ -601,6 +665,8 @@ public class MenuManagementRepository
                 parent_id = @ParentId,
                 seq = @Seq,
                 is_public = @IsPublic,
+                is_driver = @IsDriver,
+                is_supplier = @IsSupplier,
                 is_marketing = @IsMarketing,
                 is_read = @IsRead,
                 is_create = @IsCreate,
@@ -625,6 +691,8 @@ public class MenuManagementRepository
             req.ParentId,
             req.Seq,
             req.IsPublic,
+            req.IsDriver,
+            req.IsSupplier,
             req.IsMarketing,
             req.IsRead,
             req.IsCreate,
@@ -698,6 +766,8 @@ public class MenuManagementRepository
                 m.endpoint,
                 m.seq,
                 m.is_public AS ispublic,
+                m.is_driver AS isdriver,
+                m.is_supplier AS issupplier,
                 m.is_marketing AS ismarketing,
                 m.is_read AS canread,
                 m.is_create AS cancreate,
@@ -732,6 +802,8 @@ public class MenuManagementRepository
                 Endpoint = ep,
                 Seq = (int)r.seq,
                 IsPublic = (bool)r.ispublic,
+                IsDriver = (bool)r.isdriver,
+                IsSupplier = (bool)r.issupplier,
                 IsMarketing = (bool)r.ismarketing,
                 CanRead = (bool)r.canread,
                 CanCreate = (bool)r.cancreate,
@@ -887,6 +959,8 @@ public class MenuManagementRepository
                 m.open_mode AS openmode,
                 m.seq,
                 m.is_public AS ispublic,
+                m.is_driver AS isdriver,
+                m.is_supplier AS issupplier,
                 COALESCE(ump.is_read, FALSE) AS isread,
                 COALESCE(ump.is_create, FALSE) AS iscreate,
                 COALESCE(ump.is_update, FALSE) AS isupdate,
@@ -918,7 +992,9 @@ public class MenuManagementRepository
                 OpenMode = (int)r.openmode,
                 Seq = (int)r.seq,
                 IsPublic = (bool)r.ispublic,
-                IsRead = isLockedAdminMenu || (bool)r.isread || (bool)r.ispublic,
+                IsDriver = (bool)r.isdriver,
+                IsSupplier = (bool)r.issupplier,
+                IsRead = isLockedAdminMenu || (bool)r.isread || (bool)r.ispublic || (string.Equals(role, "Driver", StringComparison.OrdinalIgnoreCase) && (bool)r.isdriver) || (string.Equals(role, "Supplier", StringComparison.OrdinalIgnoreCase) && (bool)r.issupplier),
                 IsCreate = isLockedAdminMenu || (bool)r.iscreate,
                 IsUpdate = isLockedAdminMenu || (bool)r.isupdate,
                 IsDelete = isLockedAdminMenu || (bool)r.isdelete,
@@ -997,8 +1073,8 @@ public class MenuManagementRepository
         var cleanEp = endpoint.Trim().ToLowerInvariant();
         var isAdmin = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase);
 
-        // Core admin menus always granted to Admin role
-        if (isAdmin && (cleanEp == "/menu-managements" || cleanEp == "/menu-managements/permissions"))
+        // Core admin always granted full access to all endpoints
+        if (isAdmin)
         {
             return true;
         }
@@ -1020,9 +1096,11 @@ public class MenuManagementRepository
             LEFT JOIN user_menu_permissions ump ON ump.menu_id = m.id AND ump.user_id = @userId
             WHERE m.deleted_at IS NULL 
               AND LOWER(m.endpoint) = @cleanEp
-              AND (m.is_public = TRUE OR {actionCol} = TRUE);";
+              AND (m.is_public = TRUE OR (@isDriver = TRUE AND m.is_driver = TRUE) OR (@isSupplier = TRUE AND m.is_supplier = TRUE) OR {actionCol} = TRUE);";
 
-        var count = await conn.ExecuteScalarAsync<int>(new CommandDefinition(sql, new { userId, cleanEp }, cancellationToken: ct));
+        var isDriver = string.Equals(role, "Driver", StringComparison.OrdinalIgnoreCase);
+        var isSupplier = string.Equals(role, "Supplier", StringComparison.OrdinalIgnoreCase);
+        var count = await conn.ExecuteScalarAsync<int>(new CommandDefinition(sql, new { userId, cleanEp, isDriver, isSupplier }, cancellationToken: ct));
         return count > 0;
     }
 }
